@@ -252,13 +252,28 @@ print(keyB[0])   # 27B630D9EBD0
 # 只推导密钥，不碰硬件
 python3 derive.py 0AD351B2
 
-# 完整破解（读 UID → 推导 → 认证 → 读 64 块 → 解锁）
-cd RFIDTool
-xcrun -sdk macosx swiftc -O -target arm64-apple-macosx13.0 -swift-version 5 \
-  core/*.swift smoke/main.swift -o build/smoke && ./build/smoke
+# 带格式的完整表格 / 只要 KeyB / 输出 JSON
+python3 derive.py 0AD351B2 --json
+python3 derive.py 0AD351B2 --keyb-only
 ```
 
-`smoke` 是只读的（读卡 + 扫密钥 + 读 64 块 + 逐扇区试探 KeyA），不动卡上任何数据。
+拿到 16 组 KeyA / KeyB 之后，按第 2 节逐扇区 `AUTH` + `READM` 读卡，按第 4 节的方向感知
+流程解尾块。读卡这半段取决于你手上是什么读卡器，本仓库只提供密钥这一半——它也是整件事里唯一
+「必须算对」的一半。
+
+### 建议的验证顺序
+
+按这个顺序做，出错时一眼能定位是硬件还是逻辑：
+
+| 步 | 动作 | 失败意味着 |
+|---|---|---|
+| 1 | 读 UID（明文，不需密钥） | 接线 / 供电 / SPI 接错 |
+| 2 | `derive.py` 推 16 组密钥 | 纯计算，不会失败；对不上就是 UID 填错 |
+| 3 | `AUTH` 扇区 0 | 密钥不对，或天线耦合距离太远 |
+| 4 | 读 64 块 | 个别扇区 AUTH 失败 → 该扇区密钥与推导值不符 |
+| 5 | 只改尾块访问位，回读确认 `87878769` → `FF078069` | 写保护策略理解错了，回看第 4 节 |
+
+第 1~4 步全是**只读**的，不动卡上任何数据，可以放心反复跑。
 
 ---
 
